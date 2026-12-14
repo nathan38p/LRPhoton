@@ -7,3 +7,10 @@ venv/
 *.edf
 *.h5
 *.hdf5
+
+.vscode/
+*.xcworkspace/
+*.xcuserdata/
+.venv-*/
+.lrphoton_commit
+.env

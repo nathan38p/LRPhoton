@@ -1,5 +1,7 @@
 
 
+from pathlib import Path
+import re
 import requests
 from datetime import datetime, timezone, timedelta
 
@@ -75,8 +77,15 @@ class LRPhotonStatsDialog(QDialog):
 
     def load_statistics(self):
         try:
-            summary = requests.get(STATS_URL, timeout=8).json()
-            installs_response = requests.get(INSTALLS_URL, timeout=8)
+            env = Path(__file__).resolve().parents[1] / ".env"
+            match = re.search(r"^LRPHOTON_STATS_TOKEN=([a-f0-9]{64})$", env.read_text(encoding="utf-8"), re.M) if env.is_file() else None
+            if not match:
+                raise ValueError("Missing or invalid LRPHOTON_STATS_TOKEN in .env")
+            headers = {"Authorization": f"Bearer {match.group(1)}"}
+            stats_response = requests.get(STATS_URL, headers=headers, timeout=8, allow_redirects=False)
+            stats_response.raise_for_status()
+            summary = stats_response.json()
+            installs_response = requests.get(INSTALLS_URL, headers=headers, timeout=8, allow_redirects=False)
             installs_response.raise_for_status()
             installs = installs_response.json()
             if isinstance(installs, dict) and "results" in installs:
