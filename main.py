@@ -1922,9 +1922,14 @@ class MainWindow(QMainWindow):
                 self.set_update_button_state("available", "Update available")
             else:
                 self.set_update_button_state("checking", "Updates unavailable")
-            if manual and not silent:
-                QMessageBox.warning(self, "Update check failed",
-                                    f"Try again later or download the ZIP from {GITHUB_URL}.\n{error}")
+            if not self.silent_update_test:
+                message = QMessageBox(self)
+                message.setWindowTitle("Update check failed")
+                message.setIcon(QMessageBox.Warning)
+                message.setText("Updates are temporarily unavailable.\nPlease try again later.")
+                message.setStandardButtons(QMessageBox.StandardButton.Ok)
+                message.button(QMessageBox.StandardButton.Ok).setText("Continue")
+                message.exec()
 
     def on_update_button_clicked(self):
         if not self.available_update_sha:
