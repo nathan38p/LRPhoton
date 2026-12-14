@@ -425,8 +425,8 @@ def apply_light_theme(app):
 
 class ColoredTabBar(QTabBar):
     TAB_COLORS = {
-        0: ("#dbeafe", "#2563eb"),  # View 2D
-        1: ("#dbeafe", "#2563eb"),  # Plot 1D
+        0: ("#dbeafe", "#2563eb"),  # 2D View
+        1: ("#dbeafe", "#2563eb"),  # 1D Plot
         2: ("#fef3c7", "#d97706"),  # Capture
         3: ("#e5e7eb", "#6b7280"),  # Tools
         4: ("#ffedd5", "#f97316"),  # Center
@@ -817,8 +817,8 @@ class MainWindow(QMainWindow):
         self.tab_bar.setFixedHeight(34)
         self.tab_bar.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
 
-        self.tab_bar.addTab("🖼️ View 2D")
-        self.tab_bar.addTab("📈 Plot 1D")
+        self.tab_bar.addTab("🖼️ 2D View")
+        self.tab_bar.addTab("📈 1D Plot")
         self.capture_sals_tab_index = self.tab_bar.addTab("📷 Capture")
         self.tools_tab_index = self.tab_bar.addTab("🛠️ Tools")
         self.centre_tab_index = self.tab_bar.addTab("🎯 Center")
@@ -935,21 +935,17 @@ class MainWindow(QMainWindow):
         if self.is_development_copy():
             return
 
+        help_menu = menu_bar.addMenu("Help")
+        feedback_action = QAction("Feedback", self)
+        feedback_action.triggered.connect(self.open_issue_report_dialog)
+        help_menu.addAction(feedback_action)
+
+        help_menu.addSeparator()
+
         check_action = QAction("Check for updates…", self)
         check_action.setMenuRole(QAction.NoRole)
         check_action.triggered.connect(lambda: self.check_for_updates(manual=True))
-        help_menu = menu_bar.addMenu("Help")
         help_menu.addAction(check_action)
-
-        if sys.platform == "darwin":
-            feedback_action = QAction("Feedback", self)
-            feedback_action.triggered.connect(self.open_issue_report_dialog)
-            help_menu.addAction(feedback_action)
-            return
-
-        feedback_action = QAction("Feedback", self)
-        feedback_action.triggered.connect(self.open_issue_report_dialog)
-        menu_bar.addAction(feedback_action)
 
     def open_center_tab(self):
         if not hasattr(self, "pages") or not hasattr(self, "centre_tab"):
@@ -1223,7 +1219,7 @@ class MainWindow(QMainWindow):
         )
 
     def reload_saved_double_detector_h5(self, output_path):
-        """Refresh View 2D if it still holds the H5 replaced by Cave."""
+        """Refresh 2D View if it still holds the H5 replaced by Cave."""
         view_tab = self.view_tab
         current_file = getattr(view_tab, "current_file", None)
         if current_file is not None and Path(current_file).resolve() == Path(output_path).resolve():

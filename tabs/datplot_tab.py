@@ -947,7 +947,7 @@ class DatPlotTab(QWidget):
         file_layout.addWidget(self.file_list, stretch=1)
 
         self.create_dat_button = QPushButton("Create .dat")
-        self.create_dat_button.setToolTip("Create a multi-curve .dat from the curves currently loaded in Plot 1D")
+        self.create_dat_button.setToolTip("Create a multi-curve .dat from the curves currently loaded in 1D Plot")
         self.create_dat_button.clicked.connect(self.open_create_dat_dialog)
         file_layout.addWidget(self.create_dat_button)
 
