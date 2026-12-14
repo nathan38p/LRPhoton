@@ -288,18 +288,34 @@ APP_NAME = "LRPhoton"
 APP_VERSION = "2026.12"
 
 
-def installed_version():
-    """Identify the installed Python sources even for ZIP installs with a stale commit file."""
-    root = Path(__file__).resolve().parent
+def source_version(root, version):
     digest = hashlib.sha256()
+    tabs = sorted((root / "tabs").glob("*.py"), key=lambda path: path.name)
+    for path in [root / "main.py", *tabs]:
+        digest.update(path.name.encode("utf-8") + b"\0")
+        digest.update(path.read_bytes().replace(b"\r\n", b"\n"))
+    return f"{version}+{digest.hexdigest()[:10]}"
+
+
+def installed_version():
     try:
-        for path in [root / "main.py", *sorted((root / "tabs").glob("*.py"))]:
-            digest.update(path.name.encode("utf-8") + b"\0")
-            digest.update(path.read_bytes().replace(b"\r\n", b"\n"))
+        return source_version(Path(__file__).resolve().parent, APP_VERSION)
     except OSError:
         return APP_VERSION
-    return f"{APP_VERSION}+{digest.hexdigest()[:10]}"
 
+
+def available_version(content, revision):
+    # Read the release label without executing downloaded code.
+    try:
+        with zipfile.ZipFile(io.BytesIO(content)) as archive:
+            root = next(zipfile.Path(archive).iterdir())
+            source = (root / "main.py").read_text(encoding="utf-8")
+            match = re.search(r"""^APP_VERSION\s*=\s*["']([\w.+-]+)["']""", source, re.M)
+            if match:
+                return source_version(root, match.group(1))
+    except (OSError, ValueError, StopIteration, KeyError, zipfile.BadZipFile):
+        pass
+    return f"commit {revision[:7]}"
 
 
 APP_SUBTITLE = "SAXS/WAXS/SALS data processing"
@@ -922,10 +938,10 @@ class MainWindow(QMainWindow):
         check_action = QAction("Check for updates…", self)
         check_action.setMenuRole(QAction.NoRole)
         check_action.triggered.connect(lambda: self.check_for_updates(manual=True))
-        tools_menu.addAction(check_action)
+        help_menu = menu_bar.addMenu("Help")
+        help_menu.addAction(check_action)
 
         if sys.platform == "darwin":
-            help_menu = menu_bar.addMenu("Help")
             feedback_action = QAction("Feedback", self)
             feedback_action.triggered.connect(self.open_issue_report_dialog)
             help_menu.addAction(feedback_action)
@@ -1812,7 +1828,7 @@ class MainWindow(QMainWindow):
             if content is None:
                 self.set_update_button_state("disabled")
                 if manual and not silent:
-                    QMessageBox.information(self, "LRPhoton", "LRPhoton is up to date.")
+                    QMessageBox.information(self, "LRPhoton", f"LRPhoton is up to date.\nVersion {installed_version()}")
                 return
             self.update_archive = (remote_sha, content)
             self.available_update_sha = remote_sha
@@ -1843,7 +1859,8 @@ class MainWindow(QMainWindow):
             box = QMessageBox(self)
             box.setWindowTitle("Update available")
             box.setIcon(QMessageBox.Information)
-            box.setText("A new version of LRPhoton is available.")
+            version = available_version(content, remote_sha)
+            box.setText(f"A new version of LRPhoton is available.\nVersion {version}")
             box.setStandardButtons(QMessageBox.Yes | QMessageBox.No)
             box.button(QMessageBox.Yes).setText("Install")
             box.button(QMessageBox.No).setText("Not Now")

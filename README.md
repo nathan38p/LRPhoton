@@ -62,7 +62,7 @@ The LRPhoton files stay in `/Applications/LRPhoton`.
 
 Development is ongoing, new features, improvements and bug fixes are added regularly.
 
-LRPhoton checks for updates in the background at startup, at most once per hour. Choose **Tools → Check for updates…** to check immediately. If the GitHub API is unavailable, LRPhoton checks the public ZIP archive instead.
+LRPhoton checks for updates in the background at startup, at most once per hour. Choose **Help → Check for updates…** to check immediately. If the GitHub API is unavailable, LRPhoton checks the public ZIP archive instead.
 
 ### Updating older versions after a GitHub 429 error
 
