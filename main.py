@@ -1,5 +1,8 @@
 import sys
 import hashlib
+import io
+import re
+import time
 import os
 import json
 import platform
@@ -256,7 +259,7 @@ except Exception as error:
 
 import requests
 
-from PySide6.QtCore import Qt, QTimer, QSize, QByteArray, QBuffer, QIODevice, QCoreApplication
+from PySide6.QtCore import Signal, Qt, QTimer, QSize, QByteArray, QBuffer, QIODevice, QCoreApplication
 
 from PySide6.QtWidgets import (
     QApplication,
@@ -457,6 +460,9 @@ class ColoredTabBar(QTabBar):
 
 
 class MainWindow(QMainWindow):
+    update_checked = Signal(object)
+
+
     def load_user_settings(self):
         try:
             return json.loads(USER_SETTINGS_FILE.read_text(encoding="utf-8"))
@@ -666,6 +672,9 @@ class MainWindow(QMainWindow):
 
         self.setWindowTitle(APP_NAME)
         self.setWindowIcon(make_application_icon())
+        self.update_checked.connect(self.finish_update_check)
+        self.update_check_running = False
+        self.update_archive = None
         self.build_menu_bar()
 
         container = QWidget()
@@ -909,6 +918,11 @@ class MainWindow(QMainWindow):
 
         if self.is_development_copy():
             return
+
+        check_action = QAction("Check for updates…", self)
+        check_action.setMenuRole(QAction.NoRole)
+        check_action.triggered.connect(lambda: self.check_for_updates(manual=True))
+        tools_menu.addAction(check_action)
 
         if sys.platform == "darwin":
             help_menu = menu_bar.addMenu("Help")
@@ -1574,20 +1588,13 @@ class MainWindow(QMainWindow):
         except Exception:
             return ""
 
-    def current_sources_match_github(self):
-        """
-        Avoid false update alerts when LRPhoton was freshly downloaded as a GitHub ZIP,
-        or when only the local .lrphoton_commit marker is stale.
-        """
+    def current_sources_match_github(self, archive_bytes):
         app_dir = Path(__file__).resolve().parent
-
         with tempfile.TemporaryDirectory() as temporary_directory:
             temporary_path = Path(temporary_directory)
             zip_path = temporary_path / "lrphoton_compare.zip"
 
-            response = requests.get(SOURCE_ZIP_URL, timeout=20)
-            response.raise_for_status()
-            zip_path.write_bytes(response.content)
+            zip_path.write_bytes(archive_bytes)
 
             with zipfile.ZipFile(zip_path, "r") as archive:
                 archive.extractall(temporary_path)
@@ -1690,9 +1697,11 @@ class MainWindow(QMainWindow):
             temporary_path = Path(temporary_directory)
             zip_path = temporary_path / "lrphoton_update.zip"
 
-            response = requests.get(SOURCE_ZIP_URL, timeout=20)
-            response.raise_for_status()
-            zip_path.write_bytes(response.content)
+            if self.update_archive and self.update_archive[0] == remote_sha:
+                archive_bytes = self.update_archive[1]
+            else:
+                _, archive_bytes = self.download_update_archive(remote_sha)
+            zip_path.write_bytes(archive_bytes)
 
             with zipfile.ZipFile(zip_path, "r") as archive:
                 archive.extractall(temporary_path)
@@ -1725,54 +1734,87 @@ class MainWindow(QMainWindow):
                 shutil.copy2(source_path, destination_path)
 
         self.save_local_commit(remote_sha)
+        self.update_archive = None
 
     def can_check_for_updates(self):
         app_dir = Path(__file__).resolve().parent
         return app_dir.exists() and not self.is_development_copy()
 
-    def check_for_updates(self, silent=False):
+    @staticmethod
+    def download_update_archive(sha=None):
+        url = f"{GITHUB_URL}/archive/{sha}.zip" if sha else SOURCE_ZIP_URL
+        response = requests.get(url, timeout=20)
+        response.raise_for_status()
+        with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
+            revision = archive.comment.decode("ascii").strip()
+        if not re.fullmatch(r"[a-f0-9]{40}", revision) or (sha and revision != sha):
+            raise ValueError("Unexpected GitHub archive revision")
+        return revision, response.content
+
+    def lookup_update(self):
+        local = self.get_local_commit()
         try:
-            if not self.can_check_for_updates():
-                self.version_label.setVisible(False)
-                self.version_label.setEnabled(False)
-                if hasattr(self, "update_status_label"):
-                    self.update_status_label.setVisible(False)
-                    self.update_status_label.setEnabled(False)
-                self.available_update_sha = None
-                return
             response = requests.get(UPDATE_INFO_URL, timeout=5)
             response.raise_for_status()
-            data = response.json()
+            remote = response.json().get("sha")
+            if not isinstance(remote, str) or not re.fullmatch(r"[a-f0-9]{40}", remote):
+                raise ValueError("Invalid GitHub revision")
+        except (requests.RequestException, ValueError, AttributeError):
+            # The public archive is available independently of the REST API.
+            remote, content = self.download_update_archive()
+        else:
+            if remote == local:
+                return remote, None
+            _, content = self.download_update_archive(remote)
+        if remote == local or self.current_sources_match_github(content):
+            if remote != local:
+                self.save_local_commit(remote)
+            return remote, None
+        return remote, content
 
-            remote_sha = str(data.get("sha", "")).strip()
-            if not remote_sha:
-                self.set_update_button_state("disabled", "Update status unavailable")
-                self.available_update_sha = None
+    def check_for_updates(self, silent=False, manual=False):
+        if self.update_check_running or not self.can_check_for_updates():
+            return
+        settings = self.load_user_settings()
+        now = time.time()
+        key = "last_update_check_" + hashlib.sha256(str(LOCAL_VERSION_FILE).encode()).hexdigest()[:12]
+        last = settings.get(key)
+        if not manual and isinstance(last, (float, int)) and 0 <= now - last < 3600:
+            if not self.available_update_sha:
+                self.set_update_button_state("disabled")
+            return
+        settings[key] = now
+        self.save_user_settings(settings)
+        self.update_check_running = True
+        self.set_update_button_state("checking", "Checking for updates…")
+
+        def worker():
+            try:
+                result = self.lookup_update()
+            except Exception as error:
+                result = error
+            try:
+                self.update_checked.emit((result, silent, manual))
+            except RuntimeError:
+                pass  # Window closed while the request was in flight.
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def finish_update_check(self, outcome):
+        result, silent, manual = outcome
+        self.update_check_running = False
+        try:
+            if isinstance(result, Exception):
+                raise result
+            remote_sha, content = result
+            self.update_archive = None
+            self.available_update_sha = None
+            if content is None:
+                self.set_update_button_state("disabled")
+                if manual and not silent:
+                    QMessageBox.information(self, "LRPhoton", "LRPhoton is up to date.")
                 return
-
-            up_to_date_text = "Up to date"
-            local_sha = self.get_local_commit()
-
-            if local_sha == remote_sha:
-                self.version_label.setVisible(False)
-                self.version_label.setEnabled(False)
-                if hasattr(self, "update_status_label"):
-                    self.update_status_label.setVisible(False)
-                    self.update_status_label.setEnabled(False)
-                self.available_update_sha = None
-                return
-
-            if self.current_sources_match_github():
-                self.save_local_commit(remote_sha)
-                self.version_label.setVisible(False)
-                self.version_label.setEnabled(False)
-                if hasattr(self, "update_status_label"):
-                    self.update_status_label.setVisible(False)
-                    self.update_status_label.setEnabled(False)
-                self.available_update_sha = None
-                return
-
-            short_sha = remote_sha[:7]
+            self.update_archive = (remote_sha, content)
             self.available_update_sha = remote_sha
             write_error = self.get_app_dir_write_error()
             if write_error is not None:
@@ -1823,13 +1865,13 @@ class MainWindow(QMainWindow):
             return
 
         except Exception as error:
-            self.set_update_button_state("disabled", "Update status unavailable")
-            self.available_update_sha = None
-            QMessageBox.warning(
-                self,
-                "Update error",
-                f"Impossible to check or install the update:\n{error}"
-            )
+            if self.available_update_sha:
+                self.set_update_button_state("available", "Update available")
+            else:
+                self.set_update_button_state("checking", "Updates unavailable")
+            if manual and not silent:
+                QMessageBox.warning(self, "Update check failed",
+                                    f"Try again later or download the ZIP from {GITHUB_URL}.\n{error}")
 
     def on_update_button_clicked(self):
         if not self.available_update_sha:
@@ -1954,9 +1996,9 @@ def main():
         window = MainWindow()
         QTimer.singleShot(2000, window.send_usage_ping)
         if "--force-update-check" in sys.argv:
-            QTimer.singleShot(400, lambda: window.check_for_updates(silent=False))
+            QTimer.singleShot(400, lambda: window.check_for_updates(manual=True))
         elif window.can_check_for_updates():
-            QTimer.singleShot(1200, lambda: window.check_for_updates(silent=window.silent_update_test))
+            QTimer.singleShot(1200, lambda: window.check_for_updates(silent=window.silent_update_test, manual=window.silent_update_test))
         else:
             window.version_label.setVisible(False)
             window.version_label.setEnabled(False)

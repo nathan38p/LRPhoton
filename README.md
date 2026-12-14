@@ -36,7 +36,7 @@ C:\Users\<your-user-name>\AppData\Local\Programs\LRPhoton
 
 ## 🍎 MacOS Installation
 
-1. Install Python 3.14.5 from: https://www.python.org/downloads/
+1. Install **Python 3.14.x** from [python.org](https://www.python.org/downloads/). **Python 3.15 and later are not supported by LRPhoton.**
 2. Click the green Code button, then select Download ZIP.
 3. Extract the ZIP archive.
 4. Open the extracted LRPhoton folder.
@@ -62,7 +62,11 @@ The LRPhoton files stay in `/Applications/LRPhoton`.
 
 Development is ongoing, new features, improvements and bug fixes are added regularly.
 
-At startup, LRPhoton automatically checks for updates from the GitHub repository and downloads modified internal files when a newer version is available.
+LRPhoton checks for updates in the background at startup, at most once per hour. Choose **Tools → Check for updates…** to check immediately. If the GitHub API is unavailable, LRPhoton checks the public ZIP archive instead.
+
+### Updating older versions after a GitHub 429 error
+
+Close the warning to continue working. Try reopening LRPhoton later. If the warning persists, close LRPhoton, [download the latest ZIP](https://github.com/nathan38p/LRPhoton/archive/refs/heads/main.zip), extract it into a new folder and run the Windows or macOS installer described above. Back up any personal files stored inside the application folder first. The macOS installer removes files absent from the ZIP in `/Applications/LRPhoton`. You do not need to uninstall LRPhoton first.
 
 ## 🧰 Troubleshooting
 
