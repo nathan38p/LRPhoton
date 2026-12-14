@@ -1431,13 +1431,6 @@ class MainWindow(QMainWindow):
         """)
         layout.addWidget(info_label)
 
-        if not self.is_development_copy():
-            close_button = QPushButton("Close")
-            close_button.clicked.connect(dialog.accept)
-            close_button.setFixedHeight(30)
-            close_button.setCursor(Qt.PointingHandCursor)
-            layout.addWidget(close_button)
-
         lrp_mode_checkbox = QCheckBox("LRP mode")
         lrp_mode_checkbox.setChecked(self.lrp_mode_enabled())
         lrp_mode_checkbox.setCursor(Qt.PointingHandCursor)
