@@ -1785,8 +1785,20 @@ class MainWindow(QMainWindow):
             if not isinstance(remote, str) or not re.fullmatch(r"[a-f0-9]{40}", remote):
                 raise ValueError("Invalid GitHub revision")
         except (requests.RequestException, ValueError, AttributeError):
-            # The public archive is available independently of the REST API.
-            remote, content = self.download_update_archive()
+            # Use the public commit feed as a lightweight fallback.  Do not
+            # download the archive unless its SHA differs from the local one.
+            feed = requests.get(
+                "https://github.com/nathan38p/LRPhoton/commits/main.atom",
+                timeout=8,
+            )
+            feed.raise_for_status()
+            match = re.search(r"/commit/([a-f0-9]{40})", feed.text)
+            if not match:
+                raise ValueError("Could not determine the latest GitHub commit")
+            remote = match.group(1)
+            if remote == local:
+                return remote, None
+            _, content = self.download_update_archive(remote)
         else:
             if remote == local:
                 return remote, None
