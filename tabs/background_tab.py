@@ -958,7 +958,8 @@ class BackgroundTab(QWidget):
         self.update_frame_navigation_state()
 
     def set_working_folder(self, folder_path):
-        self.current_folder = folder_path or ""
+        folder_path = str(folder_path or "")
+        self.current_folder = folder_path
         if hasattr(self, "folder_path_edit"):
             self.folder_path_edit.setText(self.current_folder)
             if self.current_folder and os.path.isdir(self.current_folder) and hasattr(self, "file_list"):

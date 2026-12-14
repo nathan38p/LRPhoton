@@ -56,7 +56,7 @@ from tabs.sandbox_mask_project import MaskProject
 
 
 class SandboxTab(PolynomialProjectMixin, ImogoliteProjectMixin, Saxs3DProjectMixin, QWidget):
-    folder_changed = Signal(object, object)
+    folder_changed = Signal(Path)
 
     def __init__(self):
         super().__init__()
@@ -90,6 +90,7 @@ class SandboxTab(PolynomialProjectMixin, ImogoliteProjectMixin, Saxs3DProjectMix
         self.current_geometry = self.geometry_presets["ID13"].copy()
         self.geometry_mode = "ID13"
         self.build_ui()
+        self.project_stack.currentChanged.connect(self.sync_project_folder)
 
     def build_ui(self):
         self.setMinimumHeight(0)
@@ -533,22 +534,22 @@ class SandboxTab(PolynomialProjectMixin, ImogoliteProjectMixin, Saxs3DProjectMix
         splitter.setStretchFactor(1, 1)
 
         self.background_project = BackgroundTab()
-        self.background_project.folder_changed.connect(lambda folder: self.folder_changed.emit(Path(folder), self))
+        self.background_project.folder_changed.connect(self.project_folder_changed)
         self.background_project_page = self.wrap_sandbox_project(self.background_project)
         self.project_stack.addWidget(self.background_project_page)
 
         self.header_editor_project = HeaderEditorTab()
-        self.header_editor_project.folder_changed.connect(lambda folder: self.folder_changed.emit(Path(folder), self))
+        self.header_editor_project.folder_changed.connect(self.project_folder_changed)
         self.header_editor_project_page = self.wrap_sandbox_project(self.header_editor_project, show_back_button=False)
         self.project_stack.addWidget(self.header_editor_project_page)
 
         self.tools_project = ToolsTab()
-        self.tools_project.folder_changed.connect(lambda folder: self.folder_changed.emit(Path(folder), self))
+        self.tools_project.folder_changed.connect(self.project_folder_changed)
         self.tools_project_page = self.wrap_sandbox_project(self.tools_project)
         self.project_stack.addWidget(self.tools_project_page)
 
         self.double_detector_project = DoubleDetectorProject()
-        self.double_detector_project.folder_changed.connect(lambda folder: self.folder_changed.emit(Path(folder), self))
+        self.double_detector_project.folder_changed.connect(self.project_folder_changed)
         self.double_detector_back_button = QPushButton("← Sandbox projects")
         self.double_detector_back_button.setCursor(Qt.PointingHandCursor)
         self.double_detector_back_button.clicked.connect(self.show_project_selector)
@@ -582,6 +583,10 @@ class SandboxTab(PolynomialProjectMixin, ImogoliteProjectMixin, Saxs3DProjectMix
             QPushButton:pressed {
                 background-color: #d97706;
                 color: white;
+            }
+            QPushButton:disabled {
+                background-color: #d1d5db;
+                color: #374151;
             }
         """)
         return button
@@ -678,9 +683,11 @@ class SandboxTab(PolynomialProjectMixin, ImogoliteProjectMixin, Saxs3DProjectMix
         self.extension_filter.blockSignals(True)
         self.extension_filter.setText("*.h5 *.hdf5 *.edf *.dat" if is_imogolite else "*.h5 *.hdf5 *.edf")
         self.extension_filter.blockSignals(False)
-        self.subfolders_checkbox.setChecked(is_imogolite)
+        self.subfolders_checkbox.setChecked(False)
         self.file_box.setVisible(True)
-        self.refresh_files()
+        # Entering the workbench already refreshes via project_stack.currentChanged.
+        if self.project_stack.currentWidget() is self.sandbox_workbench_page:
+            self.refresh_files()
 
         self.imogolite_peak_box.setVisible(is_imogolite)
         self.polynomial_box.setVisible(is_polynomial)
@@ -830,15 +837,28 @@ class SandboxTab(PolynomialProjectMixin, ImogoliteProjectMixin, Saxs3DProjectMix
             return
         self.folder_path = folder
         self.current_folder = folder
-        self.folder_edit.setText(str(folder))
-        self.refresh_files()
-        if hasattr(self, "background_project"):
+        self.sync_project_folder()
+
+    def project_folder_changed(self, folder):
+        self.current_folder = self.folder_path = Path(folder)
+        self.folder_changed.emit(self.folder_path)
+
+    def sync_project_folder(self):
+        # The selector has no file browser. Only scan for the visible project.
+        folder = self.folder_path
+        if folder is None:
+            return
+        page = self.project_stack.currentWidget()
+        if page is self.sandbox_workbench_page:
+            self.folder_edit.setText(str(folder))
+            self.refresh_files()
+        elif page is self.background_project_page:
             self.background_project.set_folder_from_external_tab(str(folder))
-        if hasattr(self, "header_editor_project"):
+        elif page is self.header_editor_project_page:
             self.header_editor_project.set_folder_from_external_tab(str(folder))
-        if hasattr(self, "tools_project"):
+        elif page is self.tools_project_page:
             self.tools_project.set_folder_from_external_tab(str(folder))
-        if hasattr(self, "double_detector_project"):
+        elif page is self.double_detector_project_page:
             self.double_detector_project.set_folder_from_external_tab(str(folder))
 
     def set_folder_from_external_tab(self, folder):
@@ -851,7 +871,7 @@ class SandboxTab(PolynomialProjectMixin, ImogoliteProjectMixin, Saxs3DProjectMix
         folder = QFileDialog.getExistingDirectory(self, "Choose folder", self.folder_edit.text() or str(Path.home()))
         if folder:
             self.set_folder(folder)
-            self.folder_changed.emit(Path(folder), self)
+            self.folder_changed.emit(Path(folder))
 
     def refresh_files(self):
         self.file_list.clear()

@@ -1,4 +1,5 @@
 import sys
+import hashlib
 import os
 import json
 import platform
@@ -281,7 +282,23 @@ from PySide6.QtGui import QAction, QColor, QPainter, QPalette, QPixmap, QIcon
 
 # Application version and author
 APP_NAME = "LRPhoton"
-APP_VERSION = "2026.05"
+APP_VERSION = "2026.12"
+
+
+def installed_version():
+    """Identify the installed Python sources even for ZIP installs with a stale commit file."""
+    root = Path(__file__).resolve().parent
+    digest = hashlib.sha256()
+    try:
+        for path in [root / "main.py", *sorted((root / "tabs").glob("*.py"))]:
+            digest.update(path.name.encode("utf-8") + b"\0")
+            digest.update(path.read_bytes().replace(b"\r\n", b"\n"))
+    except OSError:
+        return APP_VERSION
+    return f"{APP_VERSION}+{digest.hexdigest()[:10]}"
+
+
+
 APP_SUBTITLE = "SAXS/WAXS/SALS data processing"
 APP_AUTHOR = "Nathan Piaget - Laboratoire Rhéologie et Procédés"
 APP_AFFILIATION = "CNRS - Université Grenoble Alpes"
@@ -632,7 +649,7 @@ class MainWindow(QMainWindow):
             try:
                 payload = {
                     "install_id": self.get_or_create_install_id(),
-                    "current_version": APP_VERSION,
+                    "current_version": installed_version(),
                     "platform": self.get_system_platform(),
                     "platform_version": self.get_system_platform_version(),
                     "country": self.get_system_country(),
@@ -1246,7 +1263,7 @@ class MainWindow(QMainWindow):
         return "unknown"
 
     def get_build_name(self):
-        return f"{APP_NAME} {APP_VERSION} - {self.get_application_build()}"
+        return f"{APP_NAME} {installed_version()} - {self.get_application_build()}"
 
     def get_build_datetime(self):
         app_dir = Path(__file__).resolve().parent
