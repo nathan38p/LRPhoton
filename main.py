@@ -1308,7 +1308,8 @@ class MainWindow(QMainWindow):
         return "unknown"
 
     def get_build_name(self):
-        return f"{APP_NAME} {installed_version()} - {self.get_application_build()}"
+        suffix = " - development" if self.is_development_copy() else ""
+        return f"{APP_NAME} {installed_version()}{suffix}"
 
     def get_build_datetime(self):
         app_dir = Path(__file__).resolve().parent
