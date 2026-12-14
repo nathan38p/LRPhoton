@@ -316,7 +316,7 @@ def available_version(content, revision):
             source = (root / "main.py").read_text(encoding="utf-8")
             match = re.search(r"""^APP_VERSION\s*=\s*["']([\w.+-]+)["']""", source, re.M)
             if match:
-                return source_version(root, match.group(1))
+                return f"{match.group(1)}+{revision[:7]}"
     except (OSError, ValueError, StopIteration, KeyError, zipfile.BadZipFile):
         pass
     return f"commit {revision[:7]}"
@@ -1876,7 +1876,8 @@ class MainWindow(QMainWindow):
             box.setWindowTitle("Update available")
             box.setIcon(QMessageBox.Information)
             version = available_version(content, remote_sha)
-            box.setText(f"A new version of LRPhoton is available.\nVersion {version}")
+            mode = " - development" if self.is_development_copy() else ""
+            box.setText(f"A new version of LRPhoton is available.\nVersion {version}{mode}")
             box.setStandardButtons(QMessageBox.Yes | QMessageBox.No)
             box.button(QMessageBox.Yes).setText("Install")
             box.button(QMessageBox.No).setText("Not Now")
