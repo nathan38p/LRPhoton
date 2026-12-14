@@ -1461,8 +1461,8 @@ class MainWindow(QMainWindow):
         active_tab = self.tab_bar.tabText(self.tab_bar.currentIndex())
         report_payload = (
             "\n\n"
-            f"Application build: {self.get_application_build()}\n"
-            f"Python: {platform.python_version()}\n"
+            f"LRPhoton version: {installed_version()}\n"
+            f"Python version: {platform.python_version()}\n"
             f"System: {platform.platform()}\n"
             f"Active tab: {active_tab}\n\n"
         )
@@ -1875,7 +1875,7 @@ class MainWindow(QMainWindow):
             box = QMessageBox(self)
             box.setWindowTitle("Update available")
             box.setIcon(QMessageBox.Information)
-            version = available_version(content, remote_sha)
+            version = available_version(content, remote_sha).split(" - ", 1)[0].strip()
             mode = " - development" if self.is_development_copy() else ""
             box.setText(f"A new version of LRPhoton is available.\nVersion {version}{mode}")
             box.setStandardButtons(QMessageBox.Yes | QMessageBox.No)
