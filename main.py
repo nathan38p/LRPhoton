@@ -666,6 +666,17 @@ class MainWindow(QMainWindow):
     def get_usage_channel(self):
         return "development" if self.is_development_copy() else "stable"
 
+    def get_screen_resolution(self):
+        try:
+            from PySide6.QtWidgets import QApplication
+            screen = QApplication.primaryScreen()
+            if screen is not None:
+                size = screen.size()
+                return f"{size.width()}x{size.height()}"
+        except Exception:
+            pass
+        return "unknown"
+
     def send_usage_ping(self):
         def worker():
             try:
@@ -676,6 +687,8 @@ class MainWindow(QMainWindow):
                     "platform_version": self.get_system_platform_version(),
                     "country": self.get_system_country(),
                     "language": self.get_system_language(),
+                    "python_version": platform.python_version(),
+                    "screen_resolution": self.get_screen_resolution(),
                     "channel": self.get_usage_channel(),
                 }
                 requests.post(STATS_PING_URL, json=payload, timeout=3)
@@ -1427,7 +1440,7 @@ class MainWindow(QMainWindow):
         """)
         layout.addWidget(info_label)
 
-        lrp_mode_checkbox = QCheckBox("LRP mode")
+        lrp_mode_checkbox = QCheckBox("LRP Mode (SALS acquisition)")
         lrp_mode_checkbox.setChecked(self.lrp_mode_enabled())
         lrp_mode_checkbox.setCursor(Qt.PointingHandCursor)
         lrp_mode_checkbox.setToolTip("Show the Capture tab on startup.")

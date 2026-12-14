@@ -148,6 +148,7 @@ class BackgroundTab(QWidget):
         content_layout.setSpacing(BLOCK_SPACING)
 
         original_box = QGroupBox("Original pattern")
+        original_box.setAttribute(Qt.WA_LayoutUsesWidgetRect)
         original_box.setStyleSheet(TOOL_GROUP_BOX_STYLE)
         original_box.setMinimumWidth(0)
         original_box.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
@@ -409,6 +410,7 @@ class BackgroundTab(QWidget):
         normalization_layout.addStretch(1)
 
         result_box = QGroupBox("Background-subtracted pattern")
+        result_box.setAttribute(Qt.WA_LayoutUsesWidgetRect)
         result_box.setStyleSheet(TOOL_GROUP_BOX_STYLE)
         result_box.setMinimumWidth(0)
         result_box.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)

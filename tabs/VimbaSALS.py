@@ -709,6 +709,7 @@ class VimbaSALSWidget(QWidget):
         main_layout.addLayout(body_layout, 1)
 
         controls_box = QGroupBox("SALS acquisition")
+        controls_box.setAttribute(Qt.WA_LayoutUsesWidgetRect)
         controls_box.setStyleSheet(GROUP_BOX_STYLE)
         controls_box.setFixedWidth(FILE_BROWSER_WIDTH)
         controls_layout = QVBoxLayout(controls_box)
@@ -1118,6 +1119,7 @@ class VimbaSALSWidget(QWidget):
 
     def build_smc_controls(self, body_layout):
         smc_box = QGroupBox("Position control")
+        smc_box.setAttribute(Qt.WA_LayoutUsesWidgetRect)
         smc_box.setStyleSheet(GROUP_BOX_STYLE)
         smc_box.setFixedWidth(260)
         smc_layout = QVBoxLayout(smc_box)

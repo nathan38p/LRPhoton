@@ -134,6 +134,7 @@ class AverageTab(QWidget):
         main_layout.addLayout(top_layout, stretch=1)
 
         original_box = QGroupBox("Original pattern")
+        original_box.setAttribute(Qt.WA_LayoutUsesWidgetRect)
         original_box.setMinimumWidth(0)
         original_box.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         original_layout = QVBoxLayout(original_box)
@@ -249,6 +250,7 @@ class AverageTab(QWidget):
         controls_box_layout.addWidget(controls_scroll)
 
         average_box = QGroupBox("Average pattern")
+        average_box.setAttribute(Qt.WA_LayoutUsesWidgetRect)
         average_box.setMinimumWidth(0)
         average_box.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         average_layout = QVBoxLayout(average_box)

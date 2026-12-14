@@ -3281,6 +3281,7 @@ class CaveTab(QWidget):
         main_layout.addLayout(top_layout, stretch=1)
 
         original_box = QGroupBox("Original pattern")
+        original_box.setAttribute(Qt.WA_LayoutUsesWidgetRect)
         original_box.setMinimumHeight(0)
         original_box.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Ignored)
         original_layout = QVBoxLayout(original_box)
@@ -3433,6 +3434,7 @@ class CaveTab(QWidget):
         controls_box_layout.addWidget(controls_scroll)
 
         cave_box = QGroupBox("Cave-filled pattern")
+        cave_box.setAttribute(Qt.WA_LayoutUsesWidgetRect)
         cave_box.setMinimumHeight(0)
         cave_box.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Ignored)
         cave_layout = QVBoxLayout(cave_box)

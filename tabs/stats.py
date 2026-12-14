@@ -6,6 +6,7 @@ import requests
 from datetime import datetime, timezone, timedelta
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QDialog,
     QHeaderView,
@@ -20,6 +21,11 @@ from PySide6.QtWidgets import (
 
 STATS_URL = "https://lrphoton-stats.lrphoton-stats.workers.dev/stats"
 INSTALLS_URL = "https://lrphoton-stats.lrphoton-stats.workers.dev/installs"
+LATEST_VERSION = "2026.12"
+# Full version identifier of the currently published build.  The commit
+# suffix matters: two builds can share the same release number.
+LATEST_COMMIT = "336e28c0b5"
+LATEST_RELEASE = datetime(2026, 12, 14, tzinfo=timezone.utc)
 
 
 class LRPhotonStatsDialog(QDialog):
@@ -42,15 +48,18 @@ class LRPhotonStatsDialog(QDialog):
         layout.addWidget(self.summary_label)
 
         self.table = QTableWidget()
-        self.table.setColumnCount(10)
+        self.table.setColumnCount(13)
         self.table.setHorizontalHeaderLabels([
             "Install ID",
             "First seen",
             "Last seen",
             "Last update",
             "LRPhoton version",
+            "Update status",
             "Platform",
             "System version",
+            "Python version",
+            "Screen resolution",
             "Country",
             "Language",
             "Channel",
@@ -148,8 +157,11 @@ class LRPhotonStatsDialog(QDialog):
             "last_seen",
             "last_update",
             "current_version",
+            "update_status",
             "platform",
             "platform_version",
+            "python_version",
+            "screen_resolution",
             "country",
             "language",
             "channel",
@@ -161,9 +173,44 @@ class LRPhotonStatsDialog(QDialog):
         for row_index, row in enumerate(installs):
             for column_index, key in enumerate(columns):
                 value = row.get(key, "")
+                if key == "update_status" and not value:
+                    value = self.derive_update_status(row)
                 item = QTableWidgetItem("" if value is None else str(value))
                 item.setFlags(item.flags() & ~Qt.ItemIsEditable)
+                if key in {"last_update", "current_version"}:
+                    item.setBackground(self.version_color(row))
                 self.table.setItem(row_index, column_index, item)
 
         self.table.setSortingEnabled(True)
+        last_seen_column = columns.index("last_seen")
+        self.table.sortItems(last_seen_column, Qt.DescendingOrder)
         self.table.resizeColumnsToContents()
+
+    @staticmethod
+    def parse_date(value):
+        try:
+            return datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        except Exception:
+            return None
+
+    def derive_update_status(self, row):
+        version = str(row.get("current_version", ""))
+        if self.is_latest_build(version):
+            return "up-to-date"
+        last_update = self.parse_date(row.get("last_update"))
+        if last_update is None:
+            return "error"
+        return "available" if last_update >= LATEST_RELEASE - timedelta(days=30) else "not now"
+
+    def version_color(self, row):
+        version = str(row.get("current_version", ""))
+        if self.is_latest_build(version):
+            return QColor("#d9f2df")
+        last_update = self.parse_date(row.get("last_update"))
+        if last_update is not None and last_update >= LATEST_RELEASE - timedelta(days=30):
+            return QColor("#fff1c9")
+        return QColor("#f8d7da")
+
+    @staticmethod
+    def is_latest_build(version):
+        return version == f"{LATEST_VERSION}+{LATEST_COMMIT}"
