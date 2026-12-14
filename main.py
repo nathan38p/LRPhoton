@@ -1950,10 +1950,14 @@ class MainWindow(QMainWindow):
 
         try:
             self.install_update_from_github(self.available_update_sha)
+            self.last_update_status = "up-to-date"
+            self.send_usage_ping("up-to-date")
             self.set_update_button_state("disabled", "Update installed")
             self.available_update_sha = None
             self.relaunch_application()
         except Exception as error:
+            self.last_update_status = "error"
+            self.send_usage_ping("error")
             self.set_update_button_state("disabled", "Update failed")
             QMessageBox.warning(
                 self,
