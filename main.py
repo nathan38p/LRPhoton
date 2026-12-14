@@ -880,6 +880,10 @@ class MainWindow(QMainWindow):
 
         self.available_update_sha = None
         self.set_update_button_state("checking", "Checking for updates…")
+        pending_update = self.load_user_settings().get("pending_update_sha")
+        if isinstance(pending_update, str) and re.fullmatch(r"[a-f0-9]{40}", pending_update):
+            self.available_update_sha = pending_update
+            self.set_update_button_state("available", "Update available")
         self.silent_update_test = (
             "--silent-update-test" in sys.argv
             or os.getenv("LRPHOTON_SILENT_UPDATE_TEST") in ("1", "true", "True", "TRUE")
@@ -1849,6 +1853,9 @@ class MainWindow(QMainWindow):
             self.update_archive = None
             self.available_update_sha = None
             if content is None:
+                settings = self.load_user_settings()
+                settings.pop("pending_update_sha", None)
+                self.save_user_settings(settings)
                 self.last_update_status = "up-to-date"
                 self.send_usage_ping("up-to-date")
                 self.set_update_button_state("disabled")
@@ -1857,6 +1864,9 @@ class MainWindow(QMainWindow):
                 return
             self.update_archive = (remote_sha, content)
             self.available_update_sha = remote_sha
+            settings = self.load_user_settings()
+            settings["pending_update_sha"] = remote_sha
+            self.save_user_settings(settings)
             write_error = self.get_app_dir_write_error()
             if write_error is not None:
                 self.set_update_button_state("available", "Update needs write access")
@@ -1875,6 +1885,9 @@ class MainWindow(QMainWindow):
                     self.install_update_from_github(remote_sha)
                     self.last_update_status = "up-to-date"
                     self.send_usage_ping("up-to-date")
+                    settings = self.load_user_settings()
+                    settings.pop("pending_update_sha", None)
+                    self.save_user_settings(settings)
                     self.set_update_button_state("disabled", "Update installed")
                 except Exception:
                     self.set_update_button_state("disabled", "Update failed")
@@ -1952,6 +1965,9 @@ class MainWindow(QMainWindow):
             self.install_update_from_github(self.available_update_sha)
             self.last_update_status = "up-to-date"
             self.send_usage_ping("up-to-date")
+            settings = self.load_user_settings()
+            settings.pop("pending_update_sha", None)
+            self.save_user_settings(settings)
             self.set_update_button_state("disabled", "Update installed")
             self.available_update_sha = None
             self.relaunch_application()
