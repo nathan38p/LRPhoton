@@ -28,7 +28,7 @@ GITHUB_COMMITS_ATOM_URL = "https://github.com/nathan38p/LRPhoton/commits/main.at
 LATEST_VERSION = "2026.12"
 # Full version identifier of the currently published build.  The commit
 # suffix matters: two builds can share the same release number.
-LATEST_COMMIT = "6b41f2c"
+LATEST_COMMIT = "b8c52ca"
 # Timestamp of the latest GitHub commit, in UTC.  GitHub displayed 19:06:47
 # in Europe/Paris, which corresponds to 18:06:47 UTC.
 LATEST_RELEASE = datetime(2026, 12, 14, 18, 6, 47, tzinfo=timezone.utc)
@@ -55,6 +55,7 @@ class LRPhotonStatsDialog(QDialog):
 
         self.table = QTableWidget()
         self.latest_release = LATEST_RELEASE
+        self.latest_commit = LATEST_COMMIT
         self.table.setColumnCount(13)
         self.table.setHorizontalHeaderLabels([
             "Install ID",
@@ -112,6 +113,7 @@ class LRPhotonStatsDialog(QDialog):
             QMessageBox.warning(self, "Statistics error", f"Could not load LRPhoton statistics:\n{exc}")
             return
 
+        self.latest_commit, self.latest_release = self.fetch_latest_commit()
         self.update_summary(summary, installs)
         self.update_table(installs)
 
@@ -201,7 +203,7 @@ class LRPhotonStatsDialog(QDialog):
             return None
 
     @classmethod
-    def fetch_latest_commit_date(cls):
+    def fetch_latest_commit(cls):
         try:
             response = requests.get(
                 GITHUB_COMMITS_URL,
@@ -210,10 +212,12 @@ class LRPhotonStatsDialog(QDialog):
                 allow_redirects=False,
             )
             response.raise_for_status()
-            value = response.json().get("commit", {}).get("committer", {}).get("date")
+            data = response.json()
+            sha = str(data.get("sha", ""))[:7]
+            value = data.get("commit", {}).get("committer", {}).get("date")
             parsed = cls.parse_date(value)
-            if parsed is not None:
-                return parsed
+            if parsed is not None and re.fullmatch(r"[0-9a-f]{7}", sha):
+                return sha, parsed
         except Exception:
             pass
 
@@ -221,14 +225,18 @@ class LRPhotonStatsDialog(QDialog):
             response = requests.get(GITHUB_COMMITS_ATOM_URL, timeout=8, allow_redirects=False)
             response.raise_for_status()
             root = ET.fromstring(response.text)
-            updated = root.find("{http://www.w3.org/2005/Atom}entry/{http://www.w3.org/2005/Atom}updated")
+            entry = root.find("{http://www.w3.org/2005/Atom}entry")
+            updated = entry.find("{http://www.w3.org/2005/Atom}updated") if entry is not None else None
             parsed = cls.parse_date(updated.text if updated is not None else None)
-            if parsed is not None:
-                return parsed
+            link = entry.find("{http://www.w3.org/2005/Atom}link") if entry is not None else None
+            href = link.attrib.get("href", "") if link is not None else ""
+            match = re.search(r"/commit/([0-9a-f]{7,40})", href)
+            if parsed is not None and match:
+                return match.group(1)[:7], parsed
         except Exception:
             pass
 
-        return LATEST_RELEASE
+        return LATEST_COMMIT, LATEST_RELEASE
 
     def derive_update_status(self, row):
         version = str(row.get("current_version", ""))
@@ -248,9 +256,8 @@ class LRPhotonStatsDialog(QDialog):
             return QColor("#fff1c9")
         return QColor("#f8d7da")
 
-    @staticmethod
-    def is_latest_build(version):
-        return version == f"{LATEST_VERSION}+{LATEST_COMMIT}"
+    def is_latest_build(self, version):
+        return version == f"{LATEST_VERSION}+{self.latest_commit}"
 
     def is_current_build(self, row):
         version = str(row.get("current_version", ""))
