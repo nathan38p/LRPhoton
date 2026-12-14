@@ -299,6 +299,10 @@ def source_version(root, version):
 
 def installed_version():
     try:
+        commit_file = Path(__file__).resolve().parent / ".lrphoton_commit"
+        commit = commit_file.read_text(encoding="utf-8").strip()
+        if re.fullmatch(r"[0-9a-f]{7,40}", commit):
+            return f"{APP_VERSION}+{commit[:7]}"
         return source_version(Path(__file__).resolve().parent, APP_VERSION)
     except OSError:
         return APP_VERSION
@@ -677,7 +681,7 @@ class MainWindow(QMainWindow):
             pass
         return "unknown"
 
-    def send_usage_ping(self):
+    def send_usage_ping(self, update_status=None):
         def worker():
             try:
                 payload = {
@@ -690,6 +694,7 @@ class MainWindow(QMainWindow):
                     "python_version": platform.python_version(),
                     "screen_resolution": self.get_screen_resolution(),
                     "channel": self.get_usage_channel(),
+                    "update_status": update_status or getattr(self, "last_update_status", "error"),
                 }
                 requests.post(STATS_PING_URL, json=payload, timeout=3)
             except Exception:
@@ -703,6 +708,7 @@ class MainWindow(QMainWindow):
         self.setWindowIcon(make_application_icon())
         self.update_checked.connect(self.finish_update_check)
         self.update_check_running = False
+        self.last_update_status = "error"
         self.update_archive = None
         self.build_menu_bar()
 
@@ -1823,11 +1829,15 @@ class MainWindow(QMainWindow):
         self.update_check_running = False
         try:
             if isinstance(result, Exception):
+                self.last_update_status = "error"
+                self.send_usage_ping("error")
                 raise result
             remote_sha, content = result
             self.update_archive = None
             self.available_update_sha = None
             if content is None:
+                self.last_update_status = "up-to-date"
+                self.send_usage_ping("up-to-date")
                 self.set_update_button_state("disabled")
                 if manual and not silent:
                     QMessageBox.information(self, "LRPhoton", f"LRPhoton is up to date.\nVersion {installed_version()}")
@@ -1850,12 +1860,16 @@ class MainWindow(QMainWindow):
                 QApplication.processEvents()
                 try:
                     self.install_update_from_github(remote_sha)
+                    self.last_update_status = "up-to-date"
+                    self.send_usage_ping("up-to-date")
                     self.set_update_button_state("disabled", "Update installed")
                 except Exception:
                     self.set_update_button_state("disabled", "Update failed")
                 self.available_update_sha = None
                 return
 
+            self.last_update_status = "available"
+            self.send_usage_ping("available")
             self.set_update_button_state("available", f"Update available")
 
             box = QMessageBox(self)
@@ -1874,13 +1888,19 @@ class MainWindow(QMainWindow):
                 QApplication.processEvents()
                 try:
                     self.install_update_from_github(remote_sha)
+                    self.last_update_status = "up-to-date"
+                    self.send_usage_ping("up-to-date")
                     self.set_update_button_state("disabled", "Update installed")
                     self.available_update_sha = None
                     self.relaunch_application()
                     return
                 except Exception:
+                    self.last_update_status = "error"
+                    self.send_usage_ping("error")
                     self.set_update_button_state("disabled", "Update failed")
                     self.available_update_sha = None
+            self.last_update_status = "not now"
+            self.send_usage_ping("not now")
             return
 
         except Exception as error:

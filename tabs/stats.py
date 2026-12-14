@@ -2,6 +2,8 @@
 
 from pathlib import Path
 import re
+import email.utils
+import xml.etree.ElementTree as ET
 import requests
 from datetime import datetime, timezone, timedelta
 
@@ -21,11 +23,15 @@ from PySide6.QtWidgets import (
 
 STATS_URL = "https://lrphoton-stats.lrphoton-stats.workers.dev/stats"
 INSTALLS_URL = "https://lrphoton-stats.lrphoton-stats.workers.dev/installs"
+GITHUB_COMMITS_URL = "https://api.github.com/repos/nathan38p/LRPhoton/commits/main"
+GITHUB_COMMITS_ATOM_URL = "https://github.com/nathan38p/LRPhoton/commits/main.atom"
 LATEST_VERSION = "2026.12"
 # Full version identifier of the currently published build.  The commit
 # suffix matters: two builds can share the same release number.
-LATEST_COMMIT = "336e28c0b5"
-LATEST_RELEASE = datetime(2026, 12, 14, tzinfo=timezone.utc)
+LATEST_COMMIT = "6b41f2c"
+# Timestamp of the latest GitHub commit, in UTC.  GitHub displayed 19:06:47
+# in Europe/Paris, which corresponds to 18:06:47 UTC.
+LATEST_RELEASE = datetime(2026, 12, 14, 18, 6, 47, tzinfo=timezone.utc)
 
 
 class LRPhotonStatsDialog(QDialog):
@@ -48,6 +54,7 @@ class LRPhotonStatsDialog(QDialog):
         layout.addWidget(self.summary_label)
 
         self.table = QTableWidget()
+        self.latest_release = LATEST_RELEASE
         self.table.setColumnCount(13)
         self.table.setHorizontalHeaderLabels([
             "Install ID",
@@ -193,24 +200,62 @@ class LRPhotonStatsDialog(QDialog):
         except Exception:
             return None
 
+    @classmethod
+    def fetch_latest_commit_date(cls):
+        try:
+            response = requests.get(
+                GITHUB_COMMITS_URL,
+                headers={"Accept": "application/vnd.github+json"},
+                timeout=8,
+                allow_redirects=False,
+            )
+            response.raise_for_status()
+            value = response.json().get("commit", {}).get("committer", {}).get("date")
+            parsed = cls.parse_date(value)
+            if parsed is not None:
+                return parsed
+        except Exception:
+            pass
+
+        try:
+            response = requests.get(GITHUB_COMMITS_ATOM_URL, timeout=8, allow_redirects=False)
+            response.raise_for_status()
+            root = ET.fromstring(response.text)
+            updated = root.find("{http://www.w3.org/2005/Atom}entry/{http://www.w3.org/2005/Atom}updated")
+            parsed = cls.parse_date(updated.text if updated is not None else None)
+            if parsed is not None:
+                return parsed
+        except Exception:
+            pass
+
+        return LATEST_RELEASE
+
     def derive_update_status(self, row):
         version = str(row.get("current_version", ""))
-        if self.is_latest_build(version):
+        if self.is_current_build(row):
             return "up-to-date"
         last_update = self.parse_date(row.get("last_update"))
         if last_update is None:
             return "error"
-        return "available" if last_update >= LATEST_RELEASE - timedelta(days=30) else "not now"
+        return "available" if last_update >= self.latest_release - timedelta(days=30) else "not now"
 
     def version_color(self, row):
         version = str(row.get("current_version", ""))
-        if self.is_latest_build(version):
+        if self.is_current_build(row):
             return QColor("#d9f2df")
         last_update = self.parse_date(row.get("last_update"))
-        if last_update is not None and last_update >= LATEST_RELEASE - timedelta(days=30):
+        if last_update is not None and last_update >= self.latest_release - timedelta(days=30):
             return QColor("#fff1c9")
         return QColor("#f8d7da")
 
     @staticmethod
     def is_latest_build(version):
         return version == f"{LATEST_VERSION}+{LATEST_COMMIT}"
+
+    def is_current_build(self, row):
+        version = str(row.get("current_version", ""))
+        if str(row.get("channel", "")).lower() == "development":
+            return True
+        if self.is_latest_build(version):
+            return True
+        return False
